@@ -68,7 +68,7 @@ impl<I: InputAdapter, D: DisplayAdapter, S: Server> Session for SessionData<I, D
 
     fn request_redraw(&mut self) {
         self.display_adapter
-            .render(self.service_state.project_display())
+            .render(self.service_state.transform())
             .unwrap();
     }
 
@@ -80,6 +80,12 @@ impl<I: InputAdapter, D: DisplayAdapter, S: Server> Session for SessionData<I, D
 
     fn tick(&mut self) {
         self.server.tick(Instant::now());
+
+        if let Some(updates) = self.server.dequeue_update_batch() {
+            for update in updates {
+                self.service_state.apply_update(update);
+            }
+        }
     }
 }
 

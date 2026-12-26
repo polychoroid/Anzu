@@ -11,7 +11,7 @@ pub enum Id {
 }
 
 #[derive(Copy, Clone, Debug)]
-pub struct PlayerId(Uuid);
+pub struct PlayerId(pub Uuid);
 
 impl PlayerId {
     pub fn new(name: &'static str) -> Self {
@@ -181,6 +181,8 @@ impl BoatStore {
 }
 
 pub struct BulletStore {
+    positions: Vec<Vector3<f32>>,
+    velocities: Vec<Vector3<f32>>,
     entity_ids: Vec<EntityId>,
     asset_ids: Vec<Asset>,
     owners: Vec<PlayerId>,
@@ -190,6 +192,8 @@ pub struct BulletStore {
 impl BulletStore {
     pub fn new() -> Self {
         Self {
+            positions: Vec::new(),
+            velocities: Vec::new(),
             entity_ids: Vec::new(),
             asset_ids: Vec::new(),
             owners: Vec::new(),

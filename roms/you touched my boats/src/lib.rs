@@ -54,8 +54,9 @@ impl State for GameState {
             display_height: 1,
         }
     }
-    fn apply_update(&mut self, _update: Self::Update) {
-        todo!()
+    fn apply_update(&mut self, update: Self::Update) {
+        self.boats.positions[update.boat_index] = update.position;
+        self.boats.velocities[update.boat_index] = update.velocity;
     }
 
     fn set_display_size(&mut self, width: u32, height: u32) {
@@ -63,7 +64,7 @@ impl State for GameState {
         self.display_height = height;
     }
 
-    fn project_display(&self) -> Vec<DrawAssetInstance> {
+    fn transform(&self) -> Vec<DrawAssetInstance> {
         let aspect_ratio = self.display_width as f32 / self.display_height as f32;
 
         let perspective = Matrix4::new(
@@ -109,7 +110,9 @@ impl Protocol for BoatTouching {
 }
 
 pub struct GameStateUpdate {
-    player: PlayerId,
+    boat_index: usize,
+    position: Vector3<f32>,
+    velocity: Vector3<f32>,
 }
 
 pub struct BoatTouching {
@@ -135,9 +138,9 @@ impl Simulation<BoatTouching> for BoatTouching {
                 anzu_runtime::input::ButtonPhase::Pressed => match key {
                     anzu_runtime::input::Key::Character(char) => match char {
                         'w' => Some(Actions::North(self.gamestate.players.player_ids[0])),
-                        'a' => Some(Actions::East(self.gamestate.players.player_ids[0])),
+                        'a' => Some(Actions::West(self.gamestate.players.player_ids[0])),
                         's' => Some(Actions::South(self.gamestate.players.player_ids[0])),
-                        'd' => Some(Actions::West(self.gamestate.players.player_ids[0])),
+                        'd' => Some(Actions::East(self.gamestate.players.player_ids[0])),
                         _ => None,
                     },
                     anzu_runtime::input::Key::ArrowUp => {
@@ -168,7 +171,24 @@ impl Simulation<BoatTouching> for BoatTouching {
     }
 
     fn apply(&mut self, action: Self::Action) {
-        info!("{:?}", action);
+        let (player_id, acceleration) = match action {
+            Actions::North(player) => (player, Vector3::new(0.0, 0.1, 0.0)),
+            Actions::East(player) => (player, Vector3::new(0.1, 0.0, 0.0)),
+            Actions::South(player) => (player, Vector3::new(0.0, -0.1, 0.0)),
+            Actions::West(player) => (player, Vector3::new(-0.1, 0.0, 0.0)),
+            Actions::Fire(_) => return,
+        };
+
+        if let Some(index) = self
+            .gamestate
+            .boats
+            .player_ids
+            .iter()
+            .position(|id| id.0 == player_id.0)
+        {
+            self.gamestate.boats.velocities[index] += acceleration;
+            info!("{:?} {:?}", action, self.gamestate.boats.velocities[index]);
+        }
     }
 
     fn load_display_assets(&self) -> Vec<AssetHandle> {
@@ -204,6 +224,24 @@ impl Simulation<BoatTouching> for BoatTouching {
     }
 
     fn step(&mut self) {
+        for (index, (position, velocity)) in self
+            .gamestate
+            .boats
+            .positions
+            .iter_mut()
+            .zip(self.gamestate.boats.velocities.iter_mut())
+            .enumerate()
+        {
+            *position += *velocity;
+            *velocity = 0.99 * *velocity;
+
+            self.update_queue.push(GameStateUpdate {
+                boat_index: index,
+                position: *position,
+                velocity: *velocity,
+            })
+        }
+
         self.gamestate.tick += 1;
     }
 }

@@ -48,7 +48,7 @@ Separate reusable asset definitions from changing runtime instances.
 
 - Both boats use the same untextured isosceles-triangle mesh. The triangle apex points along the boat's forward direction. Each boat instance supplies its player's color.
 - The web and local renderers use the triangle mesh. The 2D terminal renderer uses a small Unicode triangle glyph, oriented to match the boat heading.
-- A boat instance references a player and a boat asset. Its changing data includes position, velocity, integrity, ammunition, hull heading, and gun angles.
+- A boat instance references a player and a boat asset. Its changing data includes 3D position, orientation, velocity, integrity, ammunition, gun angles, hull damage, and water inside the hull.
 - Integrity and bullet damage use the same `DamageUnit` unit.
 - A bullet instance references its asset and owner. Its changing data includes position and velocity. It carries damage data and has a path over each simulation update for collision testing.
 - Land is excluded from the first scene. Later obstacle instances need placement and collision data as well as an asset reference. The same land geometry can provide obstacles and cover from fire.
@@ -71,7 +71,7 @@ For one authority update:
 
 1. Queue input signals from both players.
 2. The ROM reduces each player's signals into its own tick intent. The runtime does not impose a shared action-reduction policy on other simulations.
-3. Apply movement intent as force or torque. Larger analog input requests a larger portion of the current maximum. Mechanics updates velocity and caps its magnitude.
+3. Apply movement intent as force or torque. Larger analog input requests a larger portion of the current maximum. Apply gravity and buoyancy, and account for water that enters a damaged hull. Mechanics updates velocity and caps its magnitude.
 4. Apply gun control and fire intent. Firing creates a bullet near the boat's bow, with initial velocity based on its forward direction and the selected game rule.
 5. Advance boats and bullets for the simulation time interval.
 6. Resolve collisions and other interactions, then produce a batch of updates.
@@ -83,14 +83,18 @@ Batch application, validation, rollback, and recovery are not implemented.
 
 The current ROM has no collision implementation. This section records design intent only.
 
+Boats and bullets exist in 3D simulation space, even when the display uses a top-down view. Gravity and buoyancy keep intact boats near the water surface. Holes can let water enter a hull, change its mass and balance, and cause it to sink. The water surface is a fluid interaction, not necessarily a solid collision boundary.
+
+Play-area boundaries are defined in simulation space, independent of the camera and display edges. A rectangular enclosed area can use four static side colliders, a seabed collider, and a ceiling collider. Which boundaries exist and how each entity interacts with them remain open decisions. A separate display mesh can make boundaries visible without defining collision behavior. More complex environments can use imported collision geometry.
+
 Collision work has a broadphase and a narrowphase:
 
 - The broadphase selects nearby candidate pairs.
 - The narrowphase checks whether each candidate pair actually collides and determines the interaction.
 
-A uniform grid is the current first candidate for the 2D world. It divides space into equal-sized cells and indexes entities in every cell overlapped by their collision bounds. It must handle negative coordinates with floor-based cell mapping, multi-cell objects, duplicate candidate pairs, and exact cell boundaries without missing possible contacts.
+A uniform 3D grid is a first broadphase candidate. It divides space into equal-sized cells and indexes entities in every cell overlapped by their 3D collision bounds. It must handle negative coordinates with floor-based cell mapping, multi-cell objects, duplicate candidate pairs, and exact cell boundaries without missing possible contacts.
 
-Fast bullets require swept collision checks over the path between their old and new positions. Their broadphase query must include cells touched by that path, expanded by the bullet's collision radius. Checking only the final position can miss an impact between updates.
+Fast bullets require swept collision checks over their 3D paths between updates. The broadphase must include cells touched by each path, expanded by the bullet's collision radius, and account for movement of potential targets. Checking only the final position can miss an impact between updates.
 
 Bullet-versus-bullet interception is a desired possibility for play. Streams can create dense local regions near boats. If active bullet counts grow substantially, measure candidate-pair counts, busiest-cell occupancy, and broadphase time. A finer or hierarchical partition is a later option if dense cells dominate the cost. Do not perform all-pairs bullet checks at large counts.
 
@@ -100,6 +104,8 @@ Bullet-versus-bullet interception is a desired possibility for play. Streams can
 - Starting distance and time spent in approach, long-range, and effective-range phases.
 - Whether bullet velocity includes the firing boat's velocity, and how projectile lifetime and speed are set.
 - Whether bullet interceptions remove both bullets, only the intercepted bullet, or have another outcome.
-- Exact collision shapes and swept-path narrowphase method for boats, bullets, and future land.
+- Which play-area boundaries exist and how boats and bullets interact with each one.
+- Exact collision shapes and swept-path narrowphase method for boats, bullets, boundaries, and future land.
+- How buoyancy, hull damage, flooding, and water inside the hull are represented and updated.
 - Grid cell sizing and any partition refinement, based on representative measurements.
 - Exact force, torque, speed, gun-traverse, gun-elevation, reload, integrity, ammunition, and damage values.
